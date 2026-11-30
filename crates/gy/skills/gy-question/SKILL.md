@@ -3,24 +3,28 @@ name: gy-question
 description: "Use when you open or close a question in gy: choosing the decider, the options, and the way it closes."
 ---
 
-# Questions
+# Recording a question
+
+A question is something the person decides. This skill gives how to record a question in the ledger and how to close it. When to ask is in the gy-loop skill, and how to ask is in the gy-communicate skill.
 
 ## Opening
 
-`question add` needs a decider (`--decider`) and at least two distinct options (repeat the flag: `--options A --options B`). If nobody's agreement would close it, it is not a question. A question a need waits on is about the need; a question a requirement raised is about the requirement (when to ask is in `gy-loop`, how to ask is in `gy-communicate`). The body is the ground for the options, so write it with `--body-file` at creation.
+- Name the decider, the one who decides it. If nobody's agreement would close it, it is not a question.
+- Give two or more options.
+- In the body, write the grounds for the options.
+- Tie the question to the record that waits for its answer: `waits-on` when a need waits for it, `raised` when it came out of a requirement. Until it is tied, gy counts it as a question nobody waits on.
 
-A question carries what it is for as an edge. If a need waits for it, `link <need> waits-on <q>` (`raised` if a requirement produced it). Until it is linked, `missing` says so and `handover` counts it among the open questions nobody waits on. A need is not required: question → decision → a need `spawned-by` it also works.
+A question can come before a need. In that case, close the question with a decision, and afterwards record the need that came from that decision.
 
-## Three ways to close
+## Closing
 
-`question close --by` takes one of:
+There are three ways to close. After a question is closed, the way it closed cannot be changed.
 
-- `fact`: a fact settled it. Put the ground in `--evidence`.
-- `decision`: a decision settled it. Point at it with `--decision <D>`; make the decision first with `decide`.
-- `non-decision`: closed without pointing at a decision.
+- `fact`: a fact settled it. Write the grounds.
+- `decision`: a decision settled it. Record the decision first, then point at it.
+- `non-decision`: it is closed without pointing at a decision.
 
-Once closed, the way it closed cannot change.
+## References
 
-## When unsure
-
-`question add` prints `id: <ID>` first and shows what could follow (`question close`, `decide`, `link … waits-on`).
+- Recording a decision: `../gy-decide/SKILL.md`
+- Command syntax: `gy cheat`

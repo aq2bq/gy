@@ -5,33 +5,30 @@ description: "Use when you record a decision in gy: what it is for, where it hol
 
 # Recording a decision
 
-## What it is for
+A decision is a judgement about the thing being built. Record it at the moment you make it. Write it so that the person can read it later and overrule it.
 
-A decision must say what it is for, or `decide` refuses it. Name it with `--serves <N|R|AC>`: the need, requirement, or criterion the judgement belongs to. `--closes <Q>` also ties a decision in, and so does `--relate` to a decision that already has one. A decision that closes a question and one that narrows a bound decision need no `--serves`.
+## What to record
 
-What is recorded is a judgement about the thing being built. How the work is run is not one, unless the way of working is itself what is being built: how a review was judged, which tool or branch to use, and what happened in a session stay out of the ledger (d-c1a1).
+- Record: what the thing being built does, what it does not do, and where that holds.
+- Do not record: how the work is run. How a review was judged, which tool or branch to use, and what happened in a session stay out. Record the way of working only when it is itself the thing being built.
 
-A decision written before this rule may serve nothing. It is still readable: `gy show <D>` reports `what it serves (serves)` and `handover` counts it. Tie it with `gy link <D> serves <N|R|AC>`.
+## What a decision says
 
-## Where it holds
+- What it is for. A decision is for a need, a requirement or an acceptance criterion, or it closes a question. If it is none of these, it is not a decision to record.
+- Scope note. One sentence that says where the decision holds and where it does not.
+- The options you turned down, and why you turned them down.
 
-`decide` refuses a decision without `--scope-note`. Say in one sentence where the decision holds and where it does not, so a later reader can tell. It cannot be empty.
+## Changing an earlier decision
 
-## Closing a question
+Do not rewrite the body of the earlier decision. Record a new decision and state its relation to the earlier one. There are four relations.
 
-Pass `--closes <Q>` when the decision closes a question. The way it closed and the edge stay on the question. A closed question cannot be closed again.
+- `narrows`: part of the earlier decision stops applying.
+- `supersedes`: the whole earlier decision stops applying.
+- `widens`: the earlier decision still applies, and where it holds grows.
+- `completes`: the earlier decision still applies, and the new one adds what it lacked.
 
-## Lineage and the mark
+With `narrows` and `supersedes`, quote word for word the passage that stops applying, from the body or the scope note of the earlier decision. This quotation is called the mark (`mark`). The mark is not a comment. If gy cannot find the quotation in the earlier decision, it refuses the write. When one decision narrows several passages of an earlier decision, give one mark per passage.
 
-To narrow or replace an older decision, use `--relate narrows|supersedes <old D> --mark <text>`. The mark is not a note: it is the exact text, inside the older decision's body or scope note, that stops applying. gy refuses a mark it cannot find there. The old body is never changed; the mark is shown beside it as the trace of the relation. Other relations (`widens`, `completes`) are made with `link`, without a mark.
+## References
 
-If the same new decision narrows several passages of the same old decision,
-add one `gy link <new D> narrows <old D> --mark <text>` per distinct passage.
-The same passage twice is refused; `supersedes` remains one edge per pair.
-Remove just one passage with `gy link <new D> narrows <old D> --remove --mark <text>`.
-With several distinct passages, omitting `--mark` lists them and refuses the
-removal. With a single passage, the earlier removal without `--mark` still works.
-
-## When unsure
-
-The output of `decide` says what is still missing and what you could type next.
+- Command syntax: `gy cheat`
