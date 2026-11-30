@@ -1,5 +1,67 @@
 # Changelog
 
+## 3.2.0 - 2026-11-30
+
+This release is about what an agent says to the person after it resumes from
+the ledger. `next` and `show` name connected records by title, a new bundled
+skill `gy-communicate` says how to talk with the person, and the other four
+bundled skills are rewritten, each within 3000 characters. The ledger format,
+`gy.toml`, the commands and their options are unchanged.
+
+### Added
+
+- **`gy next` shows the titles of the records under a need**: a requirement
+  line is `<ID> (<ref>) <state> <title>`, and a due criterion line is
+  `<ID> due <date> (<status>) <title>`. In `--json`, `requirements[]` gains
+  `title` (r-661f).
+- **`gy show` shows the title of each connected record**: an edge line is
+  `<relation> <ID> (<mark>) <title>`; the mark and its parentheses appear only
+  when the edge has one. In `--json`, `edges[]` gains `title`. An edge whose
+  other end cannot be read keeps the old line and has no `title`. The edges
+  the default view chooses are unchanged (r-661f).
+- **A bundled skill `gy-communicate`**: how to explain to the person and how
+  to ask them for a decision. It assumes the person remembers nothing beyond
+  their own last message, and tells the agent to explain a need, requirement
+  or decision in the reply instead of pointing at its identifier (r-7fe5).
+
+### Changed
+
+- **`gy-loop` is rewritten**: it now defines the five kinds of record before
+  using them, and holds what goes in the ledger, what to agree once, how to
+  start, what to do in each situation, and how to finish. When to ask the
+  person stays in `gy-loop`; how to ask moved to `gy-communicate`. It went
+  from 903 words to 476. Text that repeated `gy cheat`, gy's own refusals, or
+  `gy-ledger` was removed: the command forms, the note that how the work is
+  run is not a decision, the conditions under which a need becomes done, and
+  the detail of how to choose a writer name. The two reasons to ask and the
+  rule that outside work waits for approval are kept (r-7fe5).
+- **`gy-decide`, `gy-question` and `gy-ledger` are rewritten**: they hold
+  what gy's own answers do not tell: what a decision records and says, how a
+  question is opened and closed, what each connection between records means,
+  and when a need ends. The command forms were removed because `gy cheat` has
+  them, and `gy-ledger` went from 5962 characters to 2652. `gy-decide` now
+  says to write the options you turned down and why. Also removed: the
+  "Narrowing passages" section and the fine conditions of waiting and
+  retiring in `gy-ledger`, the note on old decisions that serve nothing in
+  `gy-decide`, and the "When unsure" sections (r-c322).
+- The READMEs no longer quote the former first line of `gy-loop`.
+
+### Updating
+
+Install with `cargo install gy --version 3.2.0 --locked`. The ledger format
+and `gy.toml` are unchanged, and no manual migration is needed. Members of a
+shared ledger may update one at a time. A script that parses the text of
+`next` or `show` line by line will see the title after what it read before;
+`--json` only gains the `title` fields.
+
+The skills changed, so copy them again. `crates/gy/skills/gy-communicate/SKILL.md`
+is new, and the other four (`gy-loop`, `gy-decide`, `gy-question` and
+`gy-ledger`, each at `crates/gy/skills/<name>/SKILL.md`) changed; update the
+installed copies, for example
+`~/.agents/skills/gy-communicate/SKILL.md`, or rerun `npx skills add aq2bq/gy`.
+`gy-loop` now refers to `gy-communicate`, so install both. Repeating
+installation or copying the skills is safe.
+
 ## 3.1.3 - 2026-11-24
 
 This release tells a writer how to read the free attributes they wrote, and

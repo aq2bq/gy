@@ -51,19 +51,21 @@ npx skills add aq2bq/gy
 
 Once a day gy runs `cargo info gy` to check for a newer release, and `gy handover` and `gy next` tell you when there is one. Unless you share a ledger with a team, that is the only network request gy makes.
 
-### Updating to 3.1.0
+### Updating to 3.2.0
 
-Install with `cargo install gy --version 3.1.0 --locked`. The ledger format and
+Install with `cargo install gy --version 3.2.0 --locked`. The ledger format and
 `gy.toml` are unchanged, and no manual migration is needed. Members of a shared
 ledger may update one at a time.
 
-The skills changed, so copy them again: update
-`crates/gy/skills/gy-decide/SKILL.md` and `crates/gy/skills/gy-ledger/SKILL.md`
-in the installed skill directory (for example `~/.agents/skills/gy-decide/` and
-`~/.agents/skills/gy-ledger/`), or rerun `npx skills add aq2bq/gy`. Repeating
-installation or copying the skills is safe. Coming from 2.x, read
+The skills changed, so copy them again: `crates/gy/skills/gy-communicate/SKILL.md`
+is new, and the other four (`gy-loop`, `gy-decide`, `gy-question` and
+`gy-ledger`) changed. Update them in the
+installed skill directory (for example `~/.agents/skills/gy-communicate/` and
+`~/.agents/skills/gy-loop/`), or rerun `npx skills add aq2bq/gy`. `gy-loop` now
+refers to `gy-communicate`, so install both. Repeating installation or copying
+the skills is safe. Coming from 2.x, read
 [3.0.0 in the changelog](CHANGELOG.md#300---2026-11-05) first; see
-[3.1.0](CHANGELOG.md#310---2026-11-12) for this release.
+[3.2.0](CHANGELOG.md#320---2026-11-30) for this release.
 
 ### Telling the AI about gy
 

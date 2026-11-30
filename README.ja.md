@@ -51,19 +51,21 @@ npx skills add aq2bq/gy
 
 gyは1日1回`cargo info gy`で新しい版を調べ、あれば`gy handover`と`gy next`が知らせます。チームで共有しない限り、gyの通信はこれだけです。
 
-### 3.1.0 への更新
+### 3.2.0 への更新
 
-`cargo install gy --version 3.1.0 --locked` で更新します。台帳の形式と
+`cargo install gy --version 3.2.0 --locked` で更新します。台帳の形式と
 `gy.toml` は変わらないので、手動の移行は要りません。共有の台帳でも、
 一人ずつ更新してかまいません。
 
-同梱スキルも変わりました。`crates/gy/skills/gy-decide/SKILL.md` と
-`crates/gy/skills/gy-ledger/SKILL.md` を、利用中のスキルの場所
-（例: `~/.agents/skills/gy-decide/` と `~/.agents/skills/gy-ledger/`）へ
-コピーし直すか、`npx skills add aq2bq/gy` をもう一度実行してください。
-インストールとスキルのコピーは繰り返してかまいません。2.x から更新するときは、
-先に [CHANGELOG の 3.0.0](CHANGELOG.md#300---2026-11-05) を読んでください。
-この版の変更は [3.1.0](CHANGELOG.md#310---2026-11-12) にあります。
+同梱スキルも変わりました。`crates/gy/skills/gy-communicate/SKILL.md` が
+新しく加わり、ほかの 4 つ（`gy-loop`・`gy-decide`・`gy-question`・`gy-ledger`）が
+変わりました。
+利用中のスキルの場所（例: `~/.agents/skills/gy-communicate/` と
+`~/.agents/skills/gy-loop/`）へコピーし直すか、`npx skills add aq2bq/gy` を
+もう一度実行してください。`gy-loop` は `gy-communicate` を参照するので、
+両方を入れてください。インストールとスキルのコピーは繰り返してかまいません。
+2.x から更新するときは、先に [CHANGELOG の 3.0.0](CHANGELOG.md#300---2026-11-05) を
+読んでください。この版の変更は [3.2.0](CHANGELOG.md#320---2026-11-30) にあります。
 
 ### gyについて伝える
 
