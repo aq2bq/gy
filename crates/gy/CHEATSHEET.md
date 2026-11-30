@@ -4,6 +4,8 @@ A write that creates a node (`need add` / `question add` / `criterion add` / `de
 
 Starting a repository:
   gy init <scope>                                      write gy.toml with one scope here; a gy.toml already here is reported, not touched; the upward search stops at .git
+  gy scope add <NAME>                                  add a scope to the existing gy.toml; repeating a name succeeds without writing
+        use one or more of A-Za-z0-9_-; the change is only in gy.toml and takes effect on the next command
 
 Starting a session:
   gy handover [--scope <name>]

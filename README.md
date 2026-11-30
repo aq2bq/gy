@@ -178,6 +178,12 @@ without writing another transaction; running `undo` again redoes its last undo.
 
 `gy init <scope>` creates it. It holds only the scope names, plus the publish output directory and the remote if you want them.
 
+Use `gy scope add <name>` to add a scope and use it immediately. It adds a
+`[scopes.<name>]` table at the end of `gy.toml` and preserves the existing
+contents. Adding an existing name succeeds without writing.
+If `gy.toml` uses an inline `scopes` table, write its entries as
+`[scopes.<name>]` tables before adding a new name.
+
 ## Development
 
 ```sh

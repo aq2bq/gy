@@ -104,7 +104,7 @@ pub enum Command {
         #[command(subcommand)]
         action: ReqAction,
     },
-    /// Rename a scope: move every node and rewrite gy.toml.
+    /// Add or rename a scope.
     Scope {
         #[command(subcommand)]
         action: ScopeAction,
@@ -260,6 +260,11 @@ pub struct UndoArgs {
 
 #[derive(Subcommand)]
 pub enum ScopeAction {
+    /// Add a scope to gy.toml.
+    Add {
+        #[arg(value_name = "NAME")]
+        name: String,
+    },
     /// Move every node of a scope to a new name and rewrite gy.toml.
     Rename { old: String, new: String },
 }

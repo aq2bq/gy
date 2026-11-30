@@ -10,7 +10,7 @@ mod write;
 mod writes;
 
 use clap::Parser;
-use cli::{Cli, Command, CriterionAction, NeedAction, QuestionAction};
+use cli::{Cli, Command, CriterionAction, NeedAction, QuestionAction, ScopeAction};
 use gy_ledger::{
     CriterionAdd, CriterionSatisfy, NeedAdd, NeedClose, QuestionAdd, QuestionClose, Result, config,
     location, next, reconcile, retry, show,
@@ -32,8 +32,6 @@ fn main() {
     }
 }
 
-/// `init` makes the gy.toml the others need, so it runs before the root is
-/// resolved and touches no ledger (n-29b3). Everything else goes to `run`.
 /// The old top-level names (`share` / `join` / `sync`) still work and say once,
 /// on stderr, to use the `remote` group (n-8d0e); the check comes first, so the
 /// warning is the first line even when the command later fails.
@@ -41,6 +39,10 @@ fn dispatch(cli: &Cli) -> Result<()> {
     deprecation(&cli.command);
     match &cli.command {
         Command::Init { name } => writes::init(cli, name),
+        // Adding a scope changes only gy.toml and never reconciles the ledger.
+        Command::Scope {
+            action: ScopeAction::Add { name },
+        } => writes::scope_add(cli, name),
         // The cheatsheet needs no gy.toml and no ledger, so it runs before the
         // root is resolved (n-d599).
         Command::Cheat => cheat(),
@@ -105,7 +107,10 @@ fn run(cli: &Cli) -> Result<()> {
         Command::Question { action } => write_question(cli, &root, &ledger, action),
         Command::Criterion { action } => write_criterion(cli, &root, &ledger, action),
         Command::Req { action } => writes::req(cli, &root, &ledger, action),
-        Command::Scope { action } => writes::scope(cli, &root, &ledger, action),
+        Command::Scope { action } => match action {
+            ScopeAction::Rename { old, new } => writes::scope_rename(cli, &root, &ledger, old, new),
+            ScopeAction::Add { .. } => unreachable!("early"),
+        },
         Command::Decide(args) => writes::decide(cli, &root, &ledger, args),
         Command::Link(args) => writes::link(cli, &ledger, args),
         Command::Edit(args) => writes::edit(cli, &root, &ledger, args),
@@ -203,7 +208,9 @@ fn writes(command: &Command) -> bool {
             | Command::Question { .. }
             | Command::Criterion { .. }
             | Command::Req { .. }
-            | Command::Scope { .. }
+            | Command::Scope {
+                action: ScopeAction::Rename { .. }
+            }
             | Command::Decide(_)
             | Command::Link(_)
             | Command::Edit(_)

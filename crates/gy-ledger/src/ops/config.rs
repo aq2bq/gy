@@ -26,10 +26,48 @@ pub struct Config {
 pub struct Scope {}
 
 pub fn read(root: &Path) -> Result<Config> {
+    parse(&read_text(&root.join("gy.toml"))?)
+}
+
+fn read_text(path: &Path) -> Result<String> {
+    std::fs::read_to_string(path)
+        .map_err(|_| Error::invalid(format!("no gy.toml at {}", path.display())))
+}
+
+fn parse(text: &str) -> Result<Config> {
+    toml::from_str(text).map_err(|error| Error::invalid(format!("gy.toml: {error}")))
+}
+
+/// Append one scope table after validating the resulting configuration.
+/// Return whether a scope was added.
+pub fn add_scope(root: &Path, name: &str) -> Result<bool> {
+    check_scope_name(name)?;
     let path = root.join("gy.toml");
-    let text = std::fs::read_to_string(&path)
-        .map_err(|_| Error::invalid(format!("no gy.toml at {}", path.display())))?;
-    toml::from_str(&text).map_err(|error| Error::invalid(format!("gy.toml: {error}")))
+    let mut candidate = read_text(&path)?;
+    let mut expected = parse(&candidate)?.scopes;
+    if expected.insert(name.to_owned(), Scope::default()).is_some() {
+        return Ok(false);
+    }
+
+    if !candidate.ends_with('\n') {
+        candidate.push('\n');
+    }
+    candidate.push_str(&format!("[scopes.{name}]\n"));
+
+    let refuse = |reason: &str| {
+        Error::invalid(format!(
+            "Could not add scope {name} to gy.toml. {reason}\n\
+             Write existing scopes as [scopes.<name>] tables, then try again."
+        ))
+    };
+    let added = parse(&candidate).map_err(|error| refuse(error.message.trim_end()))?;
+    if !added.scopes.keys().eq(expected.keys()) {
+        return Err(refuse("The resulting scope list did not match."));
+    }
+
+    std::fs::write(&path, candidate)
+        .map_err(|error| Error::invalid(format!("gy.toml: {error}")))?;
+    Ok(true)
 }
 
 /// Rename a scope table in gy.toml, leaving the other bytes (comments, order,
@@ -37,8 +75,7 @@ pub fn read(root: &Path) -> Result<Config> {
 /// existing new one is an error, so the caller can roll the log back.
 pub fn rename_scope(root: &Path, from: &str, to: &str) -> Result<()> {
     let path = root.join("gy.toml");
-    let text = std::fs::read_to_string(&path)
-        .map_err(|_| Error::invalid(format!("no gy.toml at {}", path.display())))?;
+    let text = read_text(&path)?;
     let old = format!("[scopes.{from}]");
     let new = format!("[scopes.{to}]");
     if !text.contains(&old) {
@@ -57,8 +94,7 @@ pub fn rename_scope(root: &Path, from: &str, to: &str) -> Result<()> {
 /// left as they were.
 pub fn write_remote(root: &Path, url: &str) -> Result<()> {
     let path = root.join("gy.toml");
-    let text = std::fs::read_to_string(&path)
-        .map_err(|_| Error::invalid(format!("no gy.toml at {}", path.display())))?;
+    let text = read_text(&path)?;
     let line = format!("remote = \"{url}\"\n");
     let out = match text.find("[scopes.") {
         Some(at) => format!("{}{}{}", &text[..at], line, &text[at..]),

@@ -18,8 +18,9 @@ const EXCLUDED: [&str; 4] = ["serve", "remote set", "remote join", "remote sync"
 
 /// Every command a row may name. A row whose command is not here fails, so a
 /// new cheatsheet line cannot be skipped in silence.
-const COMMANDS: [&str; 28] = [
+const COMMANDS: [&str; 29] = [
     "init",
+    "scope add",
     "show",
     "list",
     "next",
@@ -603,6 +604,9 @@ fn fill(command: &str, f: &mut Fixture) -> Fill {
             fill.value("<text>", "tidy");
             fill.value("<title>", "a new title");
             fill.value("<path>", &body);
+        }
+        "scope add" => {
+            fill.value("<NAME>", "c");
         }
         "scope rename" => {
             fill.value("<old>", "a");

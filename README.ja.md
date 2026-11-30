@@ -177,6 +177,11 @@ gy remote set https://github.com/you/yourproject-gy.git
 
 `gy init <scope>`が作ります。書くのはスコープ名だけで、必要ならpublishの出力先とリモートを足します。
 
+`gy scope add <名前>` を使うと、`gy.toml` の末尾に `[scopes.<名前>]` が加わり、
+次のコマンドからそのスコープを使えます。元の内容はそのままです。すでにある名前を
+指定すると、書き込まずに正常終了します。
+`scopes` がインラインテーブルの場合は、各スコープを `[scopes.<名前>]` 形式に直してから追加してください。
+
 ## 開発
 
 ```sh

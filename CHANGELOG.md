@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `gy scope add <name>` adds a scope to `gy.toml` while preserving the existing
+  contents. Existing names succeed without a write (r-12e5).
+
 ## 3.2.0 - 2026-11-30
 
 This release is about what an agent says to the person after it resumes from

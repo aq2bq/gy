@@ -1,7 +1,7 @@
 //! decide, link, edit, and undo: the write commands whose arguments need more
-//! than a flat option list. Every write goes through `retry`, so a lost race
+//! than a flat option list. Ledger writes go through `retry`, so a lost race
 //! with another writer is tried again on the ledger as it then stands (n-fe59).
-use crate::cli::{Cli, DecideArgs, EditArgs, LinkArgs, ReqAction, ScopeAction, UndoArgs};
+use crate::cli::{Cli, DecideArgs, EditArgs, LinkArgs, ReqAction, UndoArgs};
 use crate::output::emit;
 use crate::repo;
 use crate::write::{self, Written};
@@ -11,6 +11,8 @@ use gy_ledger::{
     ReqAdd, ReqApprove, ReqCancel, ReqDone, ReqRevise, Result, Rules, ScopeRename, Share, Store,
     Undo, config, join_check, join_run, retry, share_check, share_upload,
 };
+use serde::Serialize;
+use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -148,28 +150,55 @@ pub fn undo(cli: &Cli, ledger: &Path, args: &UndoArgs) -> Result<()> {
     emit(cli.json, &Written::of(&outcome))
 }
 
-pub fn scope(cli: &Cli, root: &Path, ledger: &Path, action: &ScopeAction) -> Result<()> {
+#[derive(Serialize)]
+struct ScopeAdded<'a> {
+    scope: &'a str,
+    created: bool,
+}
+
+impl fmt::Display for ScopeAdded<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.created {
+            writeln!(f, "Added scope {} to gy.toml.", self.scope)
+        } else {
+            writeln!(
+                f,
+                "Scope {} already exists in gy.toml. Nothing was written.",
+                self.scope
+            )
+        }
+    }
+}
+
+pub fn scope_add(cli: &Cli, name: &str) -> Result<()> {
+    let root = repo::root(cli.directory.as_deref())?;
+    let created = config::add_scope(&root, name)?;
+    emit(
+        cli.json,
+        &ScopeAdded {
+            scope: name,
+            created,
+        },
+    )
+}
+
+pub fn scope_rename(cli: &Cli, root: &Path, ledger: &Path, old: &str, new: &str) -> Result<()> {
     let scopes = write::scope_names(root)?;
     let open =
         move || repo::open_write(ledger).map(|repository| repository.with_scopes(scopes.clone()));
-    let outcome = match action {
-        ScopeAction::Rename { old, new } => {
-            let operation = ScopeRename {
-                from: old.clone(),
-                to: new.clone(),
-            };
-            let (mut repository, outcome) = retry(open, operation)?;
-            // The log is the source of truth; if gy.toml cannot follow, put it
-            // back (n-24dd).
-            if let Err(error) = config::rename_scope(root, old, new) {
-                let _ = repository
-                    .store_mut()
-                    .undo("scope rename rollback", "scope rename");
-                return Err(error);
-            }
-            outcome
-        }
+    let operation = ScopeRename {
+        from: old.to_owned(),
+        to: new.to_owned(),
     };
+    let (mut repository, outcome) = retry(open, operation)?;
+    // The log is the source of truth; if gy.toml cannot follow, put it
+    // back (n-24dd).
+    if let Err(error) = config::rename_scope(root, old, new) {
+        let _ = repository
+            .store_mut()
+            .undo("scope rename rollback", "scope rename");
+        return Err(error);
+    }
     emit(cli.json, &Written::of(&outcome))
 }
 
