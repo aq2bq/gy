@@ -1,6 +1,6 @@
 //! Finding the repository root and opening its ledger for reading. Reads never
 //! create a ledger; the first write does (N-63).
-use gy_ledger::{Actor, Error, FileStore, FormatVersion, Repository, Result, format};
+use gy_ledger::{Actor, Error, FileStore, FormatVersion, Repository, Result, config, format};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -91,11 +91,11 @@ fn announce_migration(store: &FileStore) {
     );
 }
 
-/// Start a detached `gy remote sync` after a write to a shared copy, unless one is
-/// already running (n-ecbf). Its output goes to the copy's `sync.log`, so the
-/// write stays as fast as before.
+/// Start a detached `gy remote sync` after a write, unless one is already
+/// running (n-ecbf). Joining an empty remote leaves no marker (r-b647).
+/// Output goes to the copy's `sync.log` so the write does not wait for sync.
 pub fn background_sync(root: &Path, ledger: &Path) -> Result<()> {
-    if !ledger.join("remote").is_file() {
+    if !ledger.join("remote").is_file() && config::read(root)?.remote.is_none() {
         return Ok(());
     }
     let pid_path = ledger.join("sync.pid");

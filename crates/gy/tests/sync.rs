@@ -61,6 +61,50 @@ fn wait_for(mut done: impl FnMut() -> bool) -> bool {
     }
     false
 }
+
+#[test]
+fn writes_after_join_reach_an_initially_empty_remote() {
+    ident();
+    let temp = tempfile::tempdir().unwrap();
+    let remote = temp.path().join("remote.git");
+    init_remote(&remote);
+    let fx = fixture();
+    write_toml(&fx, &format!("file://{}", remote.display()));
+    let joined = fx.run(&["remote", "join"]);
+    assert!(joined.status.success(), "{}", stderr(&joined));
+    assert!(!fx.ledger().join("remote").exists());
+
+    let pid_path = fx.ledger().join("sync.pid");
+    for title in ["first write after join", "second write after join"] {
+        let previous_pid = std::fs::read_to_string(&pid_path).ok();
+        let written = fx.run(&["criterion", "add", title]);
+        assert!(written.status.success(), "{}", stderr(&written));
+        let finished = wait_for(|| {
+            let Ok(pid) = std::fs::read_to_string(&pid_path) else {
+                return false;
+            };
+            previous_pid.as_ref() != Some(&pid)
+                && !Command::new("kill")
+                    .args(["-0", pid.trim()])
+                    .stderr(Stdio::null())
+                    .status()
+                    .unwrap()
+                    .success()
+        });
+        let events = Command::new("git")
+            .current_dir(&remote)
+            .args(["show", "refs/heads/main:events.jsonl"])
+            .output()
+            .unwrap();
+        assert!(
+            finished && events.status.success() && stdout(&events).contains(title),
+            "{title:?} did not reach the remote after its detached sync: {}{}",
+            stderr(&events),
+            std::fs::read_to_string(fx.ledger().join("sync.log")).unwrap_or_default()
+        );
+    }
+}
+
 #[test]
 fn a_write_starts_a_detached_sync() {
     ident();
