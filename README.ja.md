@@ -51,21 +51,20 @@ npx skills add aq2bq/gy
 
 gyは1日1回`cargo info gy`で新しい版を調べ、あれば`gy handover`と`gy next`が知らせます。チームで共有しない限り、gyの通信はこれだけです。
 
-### 3.2.0 への更新
+### 3.3.0 への更新
 
-`cargo install gy --version 3.2.0 --locked` で更新します。台帳の形式と
-`gy.toml` は変わらないので、手動の移行は要りません。共有の台帳でも、
-一人ずつ更新してかまいません。
+`cargo install gy --version 3.3.0 --locked` で更新します。共有台帳のメンバーは
+一人ずつ更新できます。インストールは繰り返してかまいません。
 
-同梱スキルも変わりました。`crates/gy/skills/gy-communicate/SKILL.md` が
-新しく加わり、ほかの 4 つ（`gy-loop`・`gy-decide`・`gy-question`・`gy-ledger`）が
-変わりました。
-利用中のスキルの場所（例: `~/.agents/skills/gy-communicate/` と
-`~/.agents/skills/gy-loop/`）へコピーし直すか、`npx skills add aq2bq/gy` を
-もう一度実行してください。`gy-loop` は `gy-communicate` を参照するので、
-両方を入れてください。インストールとスキルのコピーは繰り返してかまいません。
-2.x から更新するときは、先に [CHANGELOG の 3.0.0](CHANGELOG.md#300---2026-11-05) を
-読んでください。この版の変更は [3.2.0](CHANGELOG.md#320---2026-11-30) にあります。
+gy 3.2.0 以前で空の共有先に参加して記録を書いた場合は、書いたマシンで
+更新してください。共有先がまだ空なら、次に台帳へ書くと、手元に残っていた
+記録も送られます。すぐに送るには `gy remote sync` を一度実行してください。
+`gy remote sync` は繰り返しても安全です。
+
+変更の詳細は [CHANGELOG の 3.3.0](CHANGELOG.md#330---2026-12-01) を参照してください。
+3.2.0 より前の版から更新する場合は、[3.2.0 のスキル更新手順](CHANGELOG.md#320---2026-11-30)
+も確認してください。2.x から更新する場合は、先に
+[CHANGELOG の 3.0.0](CHANGELOG.md#300---2026-11-05) を読んでください。
 
 ### gyについて伝える
 
@@ -81,13 +80,17 @@ gyは1日1回`cargo info gy`で新しい版を調べ、あれば`gy handover`と
 
 ### [EXPERIMENTAL] gyをチームで利用する/記録の本体をリモートに置く方法
 
-まだ実験的機能ですが
+共有を始めるには、次のコマンドを実行します。
 
 ```shell
 gy remote set https://github.com/you/yourproject-gy.git
 ```
 
-でリモートリポジトリが設定され、以降はバックグラウンドで`gy remote sync`が呼ばれ同期されます。他のメンバーとgyを共有する場合はリポジトリを共有し、相手に`gy remote join`を実行してもらうだけです。
+gy は共有先を `gy.toml` に設定し、手元に台帳があればアップロードします。
+他のメンバーには共有先への書き込み権限を渡し、`gy.toml` に同じ共有先が
+設定された作業ディレクトリで `gy remote join` を実行してもらいます。
+以降は台帳に書くたびに、バックグラウンドで同期します。共有先がまだ空なら、
+最初の書き込み後の同期で共有先を初期化します。
 
 #### EXPERIMENTALについて
 

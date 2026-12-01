@@ -51,21 +51,21 @@ npx skills add aq2bq/gy
 
 Once a day gy runs `cargo info gy` to check for a newer release, and `gy handover` and `gy next` tell you when there is one. Unless you share a ledger with a team, that is the only network request gy makes.
 
-### Updating to 3.2.0
+### Updating to 3.3.0
 
-Install with `cargo install gy --version 3.2.0 --locked`. The ledger format and
-`gy.toml` are unchanged, and no manual migration is needed. Members of a shared
-ledger may update one at a time.
+Install with `cargo install gy --version 3.3.0 --locked`. Members of a shared
+ledger may update one at a time. Repeating installation is safe.
 
-The skills changed, so copy them again: `crates/gy/skills/gy-communicate/SKILL.md`
-is new, and the other four (`gy-loop`, `gy-decide`, `gy-question` and
-`gy-ledger`) changed. Update them in the
-installed skill directory (for example `~/.agents/skills/gy-communicate/` and
-`~/.agents/skills/gy-loop/`), or rerun `npx skills add aq2bq/gy`. `gy-loop` now
-refers to `gy-communicate`, so install both. Repeating installation or copying
-the skills is safe. Coming from 2.x, read
-[3.0.0 in the changelog](CHANGELOG.md#300---2026-11-05) first; see
-[3.2.0](CHANGELOG.md#320---2026-11-30) for this release.
+If you joined an empty remote and wrote records on gy 3.2.0 or earlier,
+update the machine where you wrote them. If the remote is still empty, the
+next ledger write sends the pending records. You can also send them by running
+`gy remote sync` once. Repeating `gy remote sync` is safe.
+
+See [3.3.0 in the changelog](CHANGELOG.md#330---2026-12-01) for the changes.
+If you are updating from before 3.2.0, follow the
+[3.2.0 skill update instructions](CHANGELOG.md#320---2026-11-30).
+If you are updating from 2.x, start with
+[3.0.0 in the changelog](CHANGELOG.md#300---2026-11-05).
 
 ### Telling the AI about gy
 
@@ -81,13 +81,17 @@ The record itself is saved by default under `$XDG_DATA_HOME/gy/<hash of the repo
 
 ### [EXPERIMENTAL] Using gy as a team / putting the record on a remote
 
-Still experimental, but
+To start sharing, run
 
 ```shell
 gy remote set https://github.com/you/yourproject-gy.git
 ```
 
-sets a remote repository, and from then on `gy remote sync` is called in the background to keep it in sync. To share gy with other members, share the repository and have them run `gy remote join`. That is all.
+This sets the remote in `gy.toml` and uploads any existing local ledger.
+Give the other members write access and have them run `gy remote join` in
+their checkout with the same `gy.toml` remote. Later ledger writes sync in
+the background. If the remote is still empty, the first ledger write
+initializes it through the same background sync.
 
 #### About EXPERIMENTAL
 

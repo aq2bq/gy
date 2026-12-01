@@ -21,10 +21,12 @@ Reads:
   gy publish [--scope <name>] [--out <dir>]             the wiki a person reads on GitHub: one entry README per scope and a page per need and decision, the nodes each reaches in full, and loose.md for the rest
   gy serve                                              read the ledger in a browser: 127.0.0.1, GET only, no path that writes, until stopped. Opens the browser when started from a terminal
 
-Where the ledger lives (experimental; only for sharing with a team. With no remote in gy.toml none of these is ever used and gy stays local. remote set is the person's step, not yours: it writes gy.toml and uploads the ledger. The old names share / join / sync still work but are deprecated):
-  gy remote set <URL>                                  start sharing (experimental): checks the remote, writes remote into gy.toml, uploads the ledger, says how to protect it and how to invite
-  gy remote join                                       join (experimental): what is needed and how to fix it, fetches the copy, says who you write as and what comes next. Idempotent
+Where the ledger lives (experimental; only for sharing with a team. With no remote in gy.toml none of these is ever used and gy stays local. remote set is the person's step, not yours: it writes gy.toml and uploads any existing ledger. The old names share / join / sync still work but are deprecated):
+  gy remote set <URL>                                  start sharing (experimental): checks the remote, writes remote into gy.toml, uploads an existing ledger, says how to protect it and how to invite
+  gy remote join                                       join (experimental): what is needed and how to fix it, fetches the copy if the remote has one, says who you write as and what comes next. Idempotent
   gy remote sync                                       sync with the remote (experimental): fetch the copy, push what is not pushed, pull and rebase. On trouble, the cause and the way out
+        ledger writes start a background sync. When the remote is empty, the first write's sync initializes it
+        with both sides empty, manual sync reports nothing to sync (exit 2). Serve waits quietly for a record
 
 Writes:
   A write that creates a node needs --scope <name> when gy.toml names more than one scope; a write to an existing node does not, and with one scope the only one is used.

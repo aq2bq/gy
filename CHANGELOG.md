@@ -1,11 +1,37 @@
 # Changelog
 
-## Unreleased
+## 3.3.0 - 2026-12-01
+
+This release adds `gy scope add` and fixes syncing with an empty shared
+repository.
 
 ### Added
 
 - `gy scope add <name>` adds a scope to `gy.toml` while preserving the existing
   contents. Existing names succeed without a write (r-12e5).
+
+### Fixed
+
+- After `gy remote join` on an empty remote, writes used to stay on that
+  machine until someone ran `gy remote sync` or started `gy serve`. The first
+  write now starts a background sync that initializes the remote and sends the
+  record (r-b647).
+- When both the remote and the local copy were empty, `gy serve` kept logging
+  `sync failed` without a reason. It now waits for the first record without
+  counting these syncs as failures (r-6d48).
+
+### Updating
+
+Install with `cargo install gy --version 3.3.0 --locked`. The ledger format
+and the meaning of `gy.toml` are unchanged. Members of a shared ledger may
+update one at a time. Repeating installation is safe.
+
+If you joined an empty remote and wrote records with gy 3.2.0 or earlier,
+update the machine where you wrote them. If the remote is still empty, your
+next ledger write sends the pending records as well. To send the pending
+records without a new write, run `gy remote sync` once. Repeating
+`gy remote sync` is safe. If the remote already has a different history, gy
+refuses to merge the two histories.
 
 ## 3.2.0 - 2026-11-30
 
