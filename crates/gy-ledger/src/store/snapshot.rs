@@ -28,6 +28,9 @@ pub fn read(dir: &Path) -> Option<(u64, BTreeMap<String, Value>)> {
 }
 
 /// Write to a private temporary file before atomically replacing the snapshot.
+/// Concurrent reads in one `gy serve` process can rebuild a missing snapshot.
+/// A unique name per write keeps one rename from consuming another write's
+/// temporary file (r-e6ab).
 pub fn write(dir: &Path, seq: u64, nodes: &BTreeMap<String, Value>) -> Result<()> {
     static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
     let snapshot = Snapshot {
