@@ -95,12 +95,19 @@ fn one_branch(dir: &Path, url: &str) -> Result<Option<String>> {
     Err(not_ledger("it has more than one branch"))
 }
 
+const NOTHING_TO_SYNC: &str = "nothing to sync: the remote and this copy are both empty";
+
+impl Error {
+    /// Whether sync found neither a remote branch nor a local log to send.
+    pub fn is_nothing_to_sync(&self) -> bool {
+        self.message == NOTHING_TO_SYNC
+    }
+}
+
 /// Initialize an empty remote from the local ledger (the first sync).
 fn initialize(ledger: &Path, remote: &str) -> Result<()> {
     if !ledger.join(log::FILE).is_file() {
-        return Err(Error::invalid(
-            "nothing to sync: the remote and this copy are both empty",
-        ));
+        return Err(Error::invalid(NOTHING_TO_SYNC));
     }
     let branch = git::remote_refs(ledger, remote)?
         .0

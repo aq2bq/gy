@@ -28,7 +28,7 @@ fn main() {
     let cli = Cli::parse();
     if let Err(error) = dispatch(&cli) {
         report(cli.json, &error);
-        std::process::exit(2);
+        std::process::exit(repo::error_exit_code(&error));
     }
 }
 

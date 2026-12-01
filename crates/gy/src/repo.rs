@@ -178,10 +178,23 @@ pub enum Tick {
     Out(String),
     /// A sync ran but failed; the last error's first line.
     Failed(String),
-    /// A sync ran with nothing to say (`up to date`).
+    /// A sync ran with nothing to say (up to date or both ends empty).
     Silent,
     /// Another sync holds the copy; this tick does nothing.
     Skipped,
+}
+
+const SERVE_SYNC: &str = "GY_SYNC_SERVE";
+const EMPTY_SYNC_EXIT: i32 = 3;
+
+/// The serve child distinguishes an empty sync from a failure without parsing
+/// its display output. The CLI still reports the usual error and exits with 2.
+pub fn error_exit_code(error: &Error) -> i32 {
+    if error.is_nothing_to_sync() && std::env::var(SERVE_SYNC).ok().as_deref() == Some("1") {
+        EMPTY_SYNC_EXIT
+    } else {
+        2
+    }
 }
 
 /// One sync for `gy serve`: a child `gy remote sync` with a ten second cap, its
@@ -201,6 +214,9 @@ pub fn sync_tick(root: &Path, ledger: &Path) -> Tick {
     let Ok(output) = child.wait_with_output() else {
         return Tick::Failed(last_error(ledger));
     };
+    if output.status.code() == Some(EMPTY_SYNC_EXIT) {
+        return Tick::Silent;
+    }
     if !output.status.success() {
         return Tick::Failed(last_error(ledger));
     }
@@ -225,6 +241,7 @@ fn spawn_sync(root: &Path) -> Option<std::process::Child> {
         .arg(root)
         .arg("remote")
         .arg("sync")
+        .env(SERVE_SYNC, "1")
         .env("GY_SYNC_BACKGROUND", "1")
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())

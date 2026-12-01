@@ -1,10 +1,10 @@
 //! `gy serve`'s sync log (n-08ae, ac-11c9): a failure line and its way out.
 //! Local remotes only; a copy is made first, then its origin is broken.
 mod common;
-use common::{fixture, stderr};
+use common::{fixture, stderr, stdout};
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 fn init_remote(dir: &Path) {
     std::fs::create_dir_all(dir).unwrap();
@@ -66,6 +66,103 @@ fn front_sync(fx: &common::Fixture) {
         .output()
         .unwrap();
     assert!(out.status.success(), "{}", stderr(&out));
+}
+
+fn wait_for(mut done: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < deadline {
+        if done() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    false
+}
+
+fn wait_for_empty_round(pid_path: &Path, previous: &mut Option<u32>) -> bool {
+    wait_for(|| {
+        let Some(pid) = std::fs::read_to_string(pid_path)
+            .ok()
+            .and_then(|text| text.trim().parse::<u32>().ok())
+        else {
+            return false;
+        };
+        if *previous == Some(pid)
+            || Command::new("kill")
+                .args(["-0", &pid.to_string()])
+                .stderr(Stdio::null())
+                .status()
+                .unwrap()
+                .success()
+        {
+            return false;
+        }
+        *previous = Some(pid);
+        true
+    })
+}
+
+#[test]
+fn serve_waits_quietly_for_the_first_remote_write() {
+    let temp = tempfile::tempdir().unwrap();
+    let remote = temp.path().join("remote.git");
+    init_remote(&remote);
+    let url = format!("file://{}", remote.display());
+    let fx = fixture();
+    write_toml(&fx, &url);
+
+    let manual = fx.run(&["remote", "sync"]);
+    assert_eq!(manual.status.code(), Some(2));
+    assert!(stdout(&manual).is_empty());
+    assert_eq!(
+        stderr(&manual),
+        "nothing to sync: the remote and this copy are both empty\n"
+    );
+    let json = fx.run(&["--json", "remote", "sync"]);
+    assert_eq!(json.status.code(), Some(2));
+    assert!(stderr(&json).is_empty());
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&json.stdout).unwrap(),
+        serde_json::json!({"code": 2, "message": stderr(&manual).trim_end()})
+    );
+
+    let ledger = fx.ledger();
+    let mut child = fx
+        .command(&["serve"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let pid_path = ledger.join("sync.pid");
+    let mut previous = None;
+    let two_rounds = wait_for_empty_round(&pid_path, &mut previous)
+        && wait_for_empty_round(&pid_path, &mut previous);
+
+    let pulled = two_rounds && {
+        let peer = fixture();
+        write_toml(&peer, &url);
+        peer.seed(&[common::criterion("0001", "first write from the peer")]);
+        front_sync(&peer);
+        wait_for(|| {
+            std::fs::read_to_string(ledger.join("sync.state"))
+                .ok()
+                .and_then(|text| serde_json::from_str::<gy_ledger::SyncStatus>(&text).ok())
+                .is_some_and(|state| state.last_ok_seq == Some(1))
+        })
+    };
+    let _ = child.kill();
+    let log = stderr(&child.wait_with_output().unwrap());
+
+    assert!(two_rounds, "serve did not finish two empty rounds: {log}");
+    assert!(pulled, "serve did not take in the peer's write: {log}");
+    let events = std::fs::read_to_string(ledger.join("events.jsonl")).unwrap();
+    assert!(events.contains("first write from the peer"), "{events}");
+    assert!(
+        !log.contains("sync failed")
+            && !log.contains("still failing since")
+            && !log.contains("recovered after"),
+        "serve logged a sync failure: {log}"
+    );
 }
 
 #[test]
