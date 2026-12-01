@@ -1,5 +1,25 @@
 # Changelog
 
+## 3.3.1 - 2026-12-01
+
+This release fixes an error page in `gy serve` right after a copy first
+receives the shared ledger.
+
+### Fixed
+
+- When `gy serve` read the ledger from several requests at once while the
+  copy's snapshot was missing, for example right after the first clone from
+  the remote, a request could fail with `500 Internal Server Error` and the
+  page showed an error until it was reloaded. Each rebuild of the snapshot now
+  writes its own temporary file, so concurrent reads all succeed (r-e6ab).
+
+### Updating
+
+Install with `cargo install gy --version 3.3.1 --locked`, then restart any
+running `gy serve`. The ledger format and the meaning of `gy.toml` are
+unchanged, and no manual step is needed. Members of a shared ledger may update
+one at a time. Repeating installation is safe.
+
 ## 3.3.0 - 2026-12-01
 
 This release adds `gy scope add` and fixes syncing with an empty shared
