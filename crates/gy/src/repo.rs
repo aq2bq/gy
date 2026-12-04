@@ -1,6 +1,8 @@
 //! Finding the repository root and opening its ledger for reading. Reads never
 //! create a ledger; the first write does (N-63).
-use gy_ledger::{Actor, Error, FileStore, FormatVersion, Repository, Result, config, format};
+use gy_ledger::{
+    Actor, Error, FileStore, FormatVersion, Repository, Result, config, format, location,
+};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -53,6 +55,24 @@ pub fn root(start: Option<&Path>) -> Result<PathBuf> {
              or run gy init <scope> to start one",
         )
     })
+}
+
+/// Resolve the ledger separately from gy.toml. A mapped worktree must not
+/// disable sharing on the ledger the other checkouts are still using.
+pub fn ledger(root: &Path) -> Result<(PathBuf, bool)> {
+    let (ledger, previous) = location::ledger_dirs(root);
+    let Some(previous) = previous else {
+        return Ok((ledger, false));
+    };
+    if let Some(warning) = location::legacy_warning(&previous, &ledger) {
+        eprintln!("{warning}");
+    }
+    if ledger.join("remote").is_file() && config::read(root)?.remote.is_none() {
+        return Err(Error::invalid(
+            "this worktree's gy.toml needs a remote to use the shared ledger. Update gy.toml to match the main worktree.",
+        ));
+    }
+    Ok((ledger, true))
 }
 
 /// Open the ledger at `ledger` for reading. A missing ledger is an error and

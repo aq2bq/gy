@@ -13,7 +13,7 @@ use clap::Parser;
 use cli::{Cli, Command, CriterionAction, NeedAction, QuestionAction, ScopeAction};
 use gy_ledger::{
     CriterionAdd, CriterionSatisfy, NeedAdd, NeedClose, QuestionAdd, QuestionClose, Result, config,
-    location, next, reconcile, retry, show,
+    next, reconcile, retry, show,
 };
 use output::{emit, emit_list, report};
 use remote_cli::RemoteAction;
@@ -78,11 +78,11 @@ fn tab_name(root: &Path) -> String {
 
 fn run(cli: &Cli) -> Result<()> {
     let root = repo::root(cli.directory.as_deref())?;
-    let ledger = location::ledger_dir(&root);
+    let (ledger, linked) = repo::ledger(&root)?;
     if let Some(outcome) = before_reconcile(cli, &root, &ledger) {
         return outcome;
     }
-    prepare(&root, &ledger)?;
+    prepare(&root, &ledger, linked)?;
     let outcome = match &cli.command {
         Command::Show { ids, full } => {
             let repository = repo::open(&ledger)?;
@@ -143,8 +143,8 @@ fn before_reconcile(cli: &Cli, root: &Path, ledger: &Path) -> Option<Result<()>>
 }
 
 /// Reconcile the copy's marker and announce refused writes, in one step.
-fn prepare(root: &Path, ledger: &Path) -> Result<()> {
-    reconcile_copy(root, ledger)?;
+fn prepare(root: &Path, ledger: &Path, linked: bool) -> Result<()> {
+    reconcile_copy(root, ledger, linked)?;
     repo::announce_rejected(ledger);
     Ok(())
 }
@@ -160,9 +160,14 @@ fn remote(cli: &Cli, root: &Path, ledger: &Path, action: &RemoteAction) -> Resul
 
 /// Reconcile the copy's marker with gy.toml, and tell the reader once when
 /// syncing stopped (n-8a52).
-fn reconcile_copy(root: &Path, ledger: &Path) -> Result<()> {
+fn reconcile_copy(root: &Path, ledger: &Path, linked: bool) -> Result<()> {
     let had = ledger.join("remote").is_file();
     let remote = config::read(root)?.remote;
+    // repo::ledger checked for a mismatch. Also skip removal if a concurrent
+    // command has added the shared marker since that check.
+    if linked && remote.is_none() {
+        return Ok(());
+    }
     let stopped = match reconcile(ledger, remote.as_deref()) {
         // A refusal before the sync body still reaches serve's log (n-9f9d).
         Err(error) => {

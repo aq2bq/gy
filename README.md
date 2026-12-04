@@ -79,6 +79,11 @@ This project tracks its progress in gy. Before you start or resume anything, rea
 
 The record itself is saved by default under `$XDG_DATA_HOME/gy/<hash of the repository root>/`. Unless you set up team sharing (described below), gy never goes out to the network. Putting it inside the project's repository is not recommended, because the cycle of changes "after the need, before the deliverable" and the cycle of changes to the deliverable are completely different.
 
+Linked Git worktrees read their own `gy.toml` and use the main checkout's ledger
+when Git's metadata identifies that checkout.
+If gy finds writes that may only exist in an older worktree ledger, it prints
+that ledger's path and keeps the files in place.
+
 ### [EXPERIMENTAL] Using gy as a team / putting the record on a remote
 
 To start sharing, run
