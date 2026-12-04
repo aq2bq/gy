@@ -51,17 +51,19 @@ npx skills add aq2bq/gy
 
 Once a day gy runs `cargo info gy` to check for a newer release, and `gy handover` and `gy next` tell you when there is one. Unless you share a ledger with a team, that is the only network request gy makes.
 
-### Updating to 3.3.0
+### Updating to 3.4.0
 
-Install with `cargo install gy --version 3.3.0 --locked`. Members of a shared
-ledger may update one at a time. Repeating installation is safe.
+Install with `cargo install gy --version 3.4.0 --locked`, then restart any
+running `gy serve`. Members of a shared ledger may update one at a time.
+Repeating installation is safe.
 
-If you joined an empty remote and wrote records on gy 3.2.0 or earlier,
-update the machine where you wrote them. If the remote is still empty, the
-next ledger write sends the pending records. You can also send them by running
-`gy remote sync` once. Repeating `gy remote sync` is safe.
+The first successful sync after updating repacks a shared ledger that has
+accumulated at least 64 MiB of loose Git objects. To run that sync now, use
+`gy remote sync`. Repeating sync is safe.
 
-See [3.3.0 in the changelog](CHANGELOG.md#330---2026-12-01) for the changes.
+See [3.4.0 in the changelog](CHANGELOG.md#340---2026-12-04) for the changes.
+If you joined an empty remote with gy 3.2.0 or earlier, see
+[3.3.0 in the changelog](CHANGELOG.md#330---2026-12-01).
 If you are updating from before 3.2.0, follow the
 [3.2.0 skill update instructions](CHANGELOG.md#320---2026-11-30).
 If you are updating from 2.x, start with
@@ -81,8 +83,10 @@ The record itself is saved by default under `$XDG_DATA_HOME/gy/<hash of the repo
 
 Linked Git worktrees read their own `gy.toml` and use the main checkout's ledger
 when Git's metadata identifies that checkout.
-If gy finds writes that may only exist in an older worktree ledger, it prints
-that ledger's path and keeps the files in place.
+If gy warns that an older worktree ledger may contain missing or unpushed
+writes, it prints both paths and keeps the old files in place. Back up the old
+copy, sync the main copy if shared, then compare the records. Reapply only the
+changes you confirm are missing through gy in the main checkout.
 
 ### [EXPERIMENTAL] Using gy as a team / putting the record on a remote
 
@@ -97,6 +101,10 @@ Give the other members write access and have them run `gy remote join` in
 their checkout with the same `gy.toml` remote. Later ledger writes sync in
 the background. If the remote is still empty, the first ledger write
 initializes it through the same background sync.
+
+If gy refuses to open a shared ledger from a worktree because its `gy.toml`
+has no `remote`, copy the `remote` setting from the main checkout's `gy.toml`
+into the worktree's `gy.toml` and retry.
 
 #### About EXPERIMENTAL
 

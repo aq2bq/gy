@@ -1,5 +1,49 @@
 # Changelog
 
+## 3.4.0 - 2026-12-04
+
+This release lets linked Git worktrees share a ledger and reduces the disk
+space that Git uses for shared ledgers.
+
+### Breaking
+
+- **A linked worktree needs the main checkout's `remote` setting to open its
+  shared ledger.** gy refuses a worktree whose `gy.toml` has no `remote` when the
+  shared ledger already has a remote marker. Copy the `remote` setting from the
+  main checkout's `gy.toml` into the worktree's `gy.toml`, then retry the command
+  (r-a818).
+
+### Fixed
+
+- Linked Git worktrees use the main checkout's ledger when Git's metadata
+  identifies it. Each worktree still reads its own `gy.toml`. Older worktree
+  ledgers stay in place. If an old copy may have writes that are missing from
+  the main ledger or still need to be pushed, gy prints both paths and
+  continues with the main ledger. If you see the warning, back up the old
+  copy and compare its records with the main ledger. For a shared ledger,
+  sync the main copy first. Reapply only the changes you confirm are missing
+  through gy in the main checkout (r-a818).
+- After a successful sync, gy repacks the shared ledger's local Git
+  repository when its loose objects reach 64 MiB. This also packs existing
+  copies at or above the threshold on their first successful sync after
+  updating.
+  gy disables Git's automatic maintenance for the commands it runs and
+  leaves your Git configuration alone. A packing failure appears as a warning
+  in the sync report and in background sync logs. The sync still succeeds.
+  With `--json`, the warning is in `compaction_warning` (r-b7f5).
+  In a synthetic benchmark with 7,500 writes and a 38 MB `events.jsonl`,
+  the maximum observed `.git` size went from 8.33 GiB with Git's default
+  automatic maintenance to 114.72 MiB with gy's repacking.
+
+### Updating
+
+Install with `cargo install gy --version 3.4.0 --locked`, then restart any
+running `gy serve`. Members of a shared ledger may update one at a time.
+The ledger format and the meaning of `gy.toml` are unchanged. The bundled
+skills do not need to be copied again. To repack an existing shared ledger
+that has reached the threshold, run `gy remote sync` after updating.
+Repeating installation or sync is safe.
+
 ## 3.3.1 - 2026-12-01
 
 This release fixes an error page in `gy serve` right after a copy first
