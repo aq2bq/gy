@@ -3,9 +3,9 @@
 use gy_ledger::{
     Actor, Error, FileStore, FormatVersion, Repository, Result, config, format, location,
 };
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
 
 /// A placeholder actor for reads. Only a write names the real `GY_ACTOR`.
 const READ_ACTOR: &str = "gy-read";
@@ -122,17 +122,14 @@ pub fn background_sync(root: &Path, ledger: &Path) -> Result<()> {
     if read_pid(&pid_path).is_some_and(process_alive) {
         return Ok(());
     }
-    let log = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(ledger.join("sync.log"))?;
+    let log = sync_log(ledger)?;
     let mut command = Command::new(std::env::current_exe()?);
     command
         .arg("-C")
         .arg(root)
         .arg("remote")
         .arg("sync")
-        .env("GY_SYNC_BACKGROUND", "1")
+        .env(BACKGROUND_SYNC, "1")
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
@@ -147,6 +144,31 @@ pub fn background_sync(root: &Path, ledger: &Path) -> Result<()> {
     Ok(())
 }
 
+const BACKGROUND_SYNC: &str = "GY_SYNC_BACKGROUND";
+pub const HANDOVER_SYNC_SECS: u64 = 5;
+pub const SERVE_SYNC_SECS: u64 = 10;
+
+pub fn sync_timeout() -> Option<u64> {
+    match std::env::var(BACKGROUND_SYNC).ok().as_deref() {
+        Some("1") => Some(30),
+        Some("handover") => Some(HANDOVER_SYNC_SECS),
+        Some("serve") => Some(SERVE_SYNC_SECS),
+        _ => None,
+    }
+}
+
+fn sync_log(ledger: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(ledger.join("sync.log"))
+}
+
+/// Handover and serve consume the child output themselves.
+pub fn log_compaction_warning(ledger: &Path, warning: &str) -> std::io::Result<()> {
+    writeln!(sync_log(ledger)?, "warning: {warning}")
+}
+
 /// Say once, on stderr, which refused writes this copy still carries (n-ecbf
 /// 2B2). Standard output is never touched.
 pub fn announce_rejected(ledger: &Path) {
@@ -155,8 +177,8 @@ pub fn announce_rejected(ledger: &Path) {
     }
 }
 
-/// Reach the remote before handover: run `gy remote sync` and give it five seconds,
-/// then keep the copy as it stands (n-ecbf 2B2).
+/// Wait for the sync outcome before handover. The child limits the transfer
+/// to five seconds and signals the outcome before packing local objects.
 pub fn refresh(root: &Path, ledger: &Path) -> Result<()> {
     if !ledger.join("remote").is_file() {
         return Ok(());
@@ -167,9 +189,10 @@ pub fn refresh(root: &Path, ledger: &Path) -> Result<()> {
         .arg(root)
         .arg("remote")
         .arg("sync")
+        .env(BACKGROUND_SYNC, "handover")
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null());
     #[cfg(unix)]
     {
@@ -177,19 +200,16 @@ pub fn refresh(root: &Path, ledger: &Path) -> Result<()> {
         command.process_group(0);
     }
     let mut child = command.spawn()?;
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        if child.try_wait()?.is_some() {
-            return Ok(());
-        }
-        if Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            gy_ledger::record_timeout_after(ledger, 5);
-            return Ok(());
-        }
-        std::thread::sleep(Duration::from_millis(50));
+    let mut signal = [0];
+    let mut stdout = child.stdout.take().expect("handover sync stdout is piped");
+    if stdout.read(&mut signal)? == 0 {
+        child.wait()?;
+    } else {
+        // The handover command exits after reading the ledger. The sync
+        // child can continue packing while handover reads and exits.
+        child.try_wait()?;
     }
+    Ok(())
 }
 
 /// What one `gy serve` sync tick did (n-94bb).
@@ -217,20 +237,16 @@ pub fn error_exit_code(error: &Error) -> i32 {
     }
 }
 
-/// One sync for `gy serve`: a child `gy remote sync` with a ten second cap, its
-/// stdout read for the first line (n-94bb). A background sync already running
-/// skips the tick.
+/// One sync for `gy serve`. The child limits the transfer to ten seconds
+/// (n-94bb) and can then pack local objects. Its first line is the tick report.
 pub fn sync_tick(root: &Path, ledger: &Path) -> Tick {
     if read_pid(&ledger.join("sync.pid")).is_some_and(process_alive) {
         return Tick::Skipped;
     }
-    let Some(mut child) = spawn_sync(root) else {
+    let Some(child) = spawn_sync(root) else {
         return Tick::Failed("could not start gy remote sync".to_string());
     };
     let _ = std::fs::write(ledger.join("sync.pid"), child.id().to_string());
-    if !wait_capped(&mut child, ledger) {
-        return Tick::Failed(last_error(ledger));
-    }
     let Ok(output) = child.wait_with_output() else {
         return Tick::Failed(last_error(ledger));
     };
@@ -262,7 +278,7 @@ fn spawn_sync(root: &Path) -> Option<std::process::Child> {
         .arg("remote")
         .arg("sync")
         .env(SERVE_SYNC, "1")
-        .env("GY_SYNC_BACKGROUND", "1")
+        .env(BACKGROUND_SYNC, "serve")
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -273,21 +289,6 @@ fn spawn_sync(root: &Path) -> Option<std::process::Child> {
         command.process_group(0);
     }
     command.spawn().ok()
-}
-
-/// Wait for the child, killing it and recording a give-up at ten seconds.
-fn wait_capped(child: &mut std::process::Child, ledger: &Path) -> bool {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while child.try_wait().ok().flatten().is_none() {
-        if Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            gy_ledger::record_timeout_after(ledger, 10);
-            return false;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    true
 }
 
 /// The first line of the copy's `sync.state` last error, when there is one.

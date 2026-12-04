@@ -43,7 +43,10 @@ pub use store::{
 /// The write-time gate and its open default, for a test that installs its own
 /// (n-557f). Not part of the public reading surface.
 #[doc(hidden)]
-pub use store::{Gate, Open, remote::sync_with};
+pub use store::{
+    Gate, Open,
+    remote::{sync_with, sync_with_completion},
+};
 pub use versions::{max_version, newer_than, triple};
 pub use views::{
     DatedWaiting, DueRow, EGO_LIMIT, EdgeLine, Ego, EgoEdge, EgoNode, Filter, Handover, Listing,

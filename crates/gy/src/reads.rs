@@ -8,7 +8,9 @@ use gy_ledger::{
     Result, Store, config, file, format, list, local_day_start, publish,
 };
 use gy_serve::server::Opened;
+use std::io::{Write, stdout};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub fn read_list(cli: &Cli, root: &Path, ledger: &Path) -> Result<()> {
@@ -49,7 +51,8 @@ pub fn read_list(cli: &Cli, root: &Path, ledger: &Path) -> Result<()> {
 /// d-39f6). It needs `remote` in gy.toml; a remote-less ledger is never
 /// touched, and reading it back is an error instead of a change.
 pub fn sync_command(cli: &Cli, root: &Path, ledger: &Path) -> Result<()> {
-    watchdog(ledger);
+    let timeout = repo::sync_timeout();
+    let settled = watchdog(ledger, timeout);
     let Some(remote) = config::read(root)?.remote else {
         let error = Error::invalid(
             "gy.toml has no remote; gy remote sync needs one (add `remote = \"…\"`)",
@@ -59,7 +62,24 @@ pub fn sync_command(cli: &Cli, root: &Path, ledger: &Path) -> Result<()> {
         gy_ledger::record_error(ledger, &error.message);
         return Err(error);
     };
-    let report = gy_ledger::sync(ledger, &remote)?;
+    let handover = timeout == Some(repo::HANDOVER_SYNC_SECS);
+    let report =
+        gy_ledger::sync_with_completion(ledger, &remote, Arc::new(gy_ledger::Rules), || {
+            settled();
+            if handover {
+                let mut out = stdout().lock();
+                let _ = out.write_all(b"1");
+                let _ = out.flush();
+            }
+        })?;
+    if let Some(warning) = &report.compaction_warning
+        && (handover || timeout == Some(repo::SERVE_SYNC_SECS))
+    {
+        let _ = repo::log_compaction_warning(ledger, warning);
+    }
+    if handover {
+        return Ok(());
+    }
     emit(cli.json, &report)?;
     // A peer on a newer release reads after the report (n-670a B). Standard
     // output in text, standard error with --json.
@@ -76,18 +96,23 @@ pub fn sync_command(cli: &Cli, root: &Path, ledger: &Path) -> Result<()> {
     Ok(())
 }
 
-/// A background sync gives up after 30 seconds and records why (n-ecbf). The
-/// parent has already detached, so the child limits itself.
-fn watchdog(ledger: &Path) {
-    if std::env::var("GY_SYNC_BACKGROUND").ok().as_deref() != Some("1") {
-        return;
+/// Arm the child's deadline until the sync outcome is recorded. The timeout
+/// and completion acquire the same lock so packing cannot start after expiry.
+fn watchdog(ledger: &Path, timeout: Option<u64>) -> impl FnOnce() {
+    let done = Arc::new(Mutex::new(false));
+    if let Some(seconds) = timeout {
+        let ledger = ledger.to_path_buf();
+        let done = Arc::clone(&done);
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(seconds));
+            let done = done.lock().unwrap();
+            if !*done {
+                gy_ledger::record_timeout_after(&ledger, seconds);
+                std::process::exit(1);
+            }
+        });
     }
-    let ledger = ledger.to_path_buf();
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(30));
-        gy_ledger::record_timeout(&ledger);
-        std::process::exit(1);
-    });
+    move || *done.lock().unwrap() = true
 }
 
 /// `handover`, after reaching the remote when the copy is shared: the fetch

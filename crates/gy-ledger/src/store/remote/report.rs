@@ -34,6 +34,9 @@ pub struct Sync {
     /// (ac-af33). Absent means nothing to say.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guard: Option<String>,
+    /// Local Git maintenance could not complete. The sync itself succeeded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compaction_warning: Option<String>,
     /// True when an empty remote was filled from this copy (n-94bb 3B).
     #[serde(skip)]
     pub reuploaded: bool,
@@ -66,6 +69,9 @@ impl fmt::Display for Sync {
         }
         if let Some(guard) = &self.guard {
             writeln!(f, "{guard}")?;
+        }
+        if let Some(warning) = &self.compaction_warning {
+            writeln!(f, "warning: {warning}")?;
         }
         Ok(())
     }

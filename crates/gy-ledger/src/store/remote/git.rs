@@ -2,12 +2,17 @@
 //! git exists; it never prompts, and a missing git is its own error.
 use super::super::{Error, Result};
 use super::origin;
+use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 /// Run git in `dir`, returning stdout; a failure carries git's own message.
 pub fn run(dir: &Path, args: &[&str]) -> Result<String> {
-    let output = spawn(dir, args)?;
+    run_with_input(dir, args, None)
+}
+
+fn run_with_input(dir: &Path, args: &[&str], input: Option<&[u8]>) -> Result<String> {
+    let output = spawn(dir, args, input)?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(Error::invalid(format!(
@@ -27,7 +32,7 @@ fn run_maybe(dir: &Path, args: &[&str]) -> Option<String> {
 /// Run git for a read-only probe, keeping only success or failure, so a clone's
 /// warning never adds a word to the reader's stderr (n-57c5).
 pub fn quiet(dir: &Path, args: &[&str]) -> Result<()> {
-    if spawn(dir, args)?.status.success() {
+    if spawn(dir, args, None)?.status.success() {
         Ok(())
     } else {
         Err(Error::invalid(format!("git {}", args.join(" "))))
@@ -40,19 +45,50 @@ pub(super) fn origin(dir: &Path) -> Option<String> {
 }
 
 /// Spawn the child process. This is the only place git is executed.
-fn spawn(dir: &Path, args: &[&str]) -> Result<Output> {
-    Command::new("git")
+fn spawn(dir: &Path, args: &[&str], input: Option<&[u8]>) -> Result<Output> {
+    let mut command = Command::new("git");
+    command
+        // gy decides when to repack its copy, including with older Git.
+        .args(["-c", "gc.auto=0", "-c", "maintenance.auto=false"])
         .args(args)
         .current_dir(dir)
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .output()
-        .map_err(|error| {
-            if error.kind() == std::io::ErrorKind::NotFound {
-                Error::invalid("git is required for a remote")
-            } else {
-                Error::invalid(format!("git: {error}"))
-            }
-        })
+        .env("GIT_TERMINAL_PROMPT", "0");
+    let Some(input) = input else {
+        return command.output().map_err(git_error);
+    };
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(git_error)?;
+    child
+        .stdin
+        .take()
+        .ok_or_else(|| Error::invalid("git: no stdin"))?
+        .write_all(input)?;
+    child.wait_with_output().map_err(git_error)
+}
+
+fn git_error(error: std::io::Error) -> Error {
+    if error.kind() == std::io::ErrorKind::NotFound {
+        Error::invalid("git is required for a remote")
+    } else {
+        Error::invalid(format!("git: {error}"))
+    }
+}
+
+/// Disk space used by the loose objects, in KiB.
+pub(super) fn loose_kib(dir: &Path) -> Result<u64> {
+    run(dir, &["count-objects", "-v"])?
+        .lines()
+        .find_map(|line| line.strip_prefix("size: "))
+        .and_then(|size| size.parse().ok())
+        .ok_or_else(|| Error::invalid("git count-objects did not report the loose object size"))
+}
+
+pub(super) fn repack(dir: &Path) -> Result<()> {
+    run(dir, &["repack", "-d", "--geometric=2"]).map(|_| ())
 }
 
 /// Whether `dir` is its own git work tree (a prepared copy), not a directory
@@ -139,7 +175,11 @@ fn resolved(variable: &str, configured: Option<String>) -> Option<String> {
 
 /// git's `user.name` and `user.email`, in one call.
 fn configured(dir: &Path) -> Result<(Option<String>, Option<String>)> {
-    let output = spawn(dir, &["config", "--get-regexp", r"^user\.(name|email)$"])?;
+    let output = spawn(
+        dir,
+        &["config", "--get-regexp", r"^user\.(name|email)$"],
+        None,
+    )?;
     if !output.status.success() {
         return Ok((None, None));
     }
@@ -202,7 +242,7 @@ pub fn push(dir: &Path, branch: &str) -> Result<()> {
 /// likely cause: a missing write permission.
 pub fn push_ff(dir: &Path, branch: &str) -> Result<()> {
     origin::ensure(dir)?;
-    let output = spawn(dir, &["push", "origin", branch])?;
+    let output = spawn(dir, &["push", "origin", branch], None)?;
     if output.status.success() {
         return Ok(());
     }
@@ -232,30 +272,9 @@ pub fn push_ff(dir: &Path, branch: &str) -> Result<()> {
 
 /// Write `bytes` into the object database and return the blob's sha.
 pub fn hash_object(dir: &Path, bytes: &[u8]) -> Result<String> {
-    use std::io::Write;
     origin::ensure(dir)?;
-    let mut child = Command::new("git")
-        .args(["hash-object", "-w", "--stdin"])
-        .current_dir(dir)
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .map_err(|error| Error::invalid(format!("git: {error}")))?;
-    child
-        .stdin
-        .take()
-        .ok_or_else(|| Error::invalid("git: no stdin"))?
-        .write_all(bytes)?;
-    let output = child.wait_with_output()?;
-    if !output.status.success() {
-        return Err(Error::invalid(format!(
-            "git hash-object: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        )));
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    run_with_input(dir, &["hash-object", "-w", "--stdin"], Some(bytes))
+        .map(|text| text.trim().to_string())
 }
 
 /// Point the index's `path` at an already-written blob, so one commit can hold

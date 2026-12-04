@@ -113,7 +113,11 @@ pub fn upload(ledger: &Path, url: &str, branch: &str, gate: Arc<dyn Gate>) -> Re
         ),
         None => format!("uploaded: the ledger is on {url} ({branch})"),
     };
-    Ok(vec![line])
+    let mut lines = vec![line];
+    if let Some(warning) = report.compaction_warning {
+        lines.push(format!("warning: {warning}"));
+    }
+    Ok(lines)
 }
 
 /// The tracked files of the remote's branch, cloned into a throwaway directory

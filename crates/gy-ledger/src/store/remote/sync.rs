@@ -9,16 +9,43 @@ use fs2::FileExt;
 use std::path::Path;
 use std::sync::Arc;
 
-/// Sync the ledger's copy with `remote`: prepare the copy, fetch, then change
-/// it under the lock only when a change is due (n-ecbf). The state file is
-/// written either way. `gate` judges each write a rebase places (n-557f).
+/// Pack once the loose objects occupy 64 MiB (r-b7f5).
+const LOOSE_LIMIT_KIB: u64 = 64 * 1024;
+
+/// Sync the ledger's copy with `remote`. `gate` judges each write a rebase
+/// places (n-557f).
 #[doc(hidden)]
 pub fn sync_with(ledger: &Path, remote: &str, gate: Arc<dyn Gate>) -> Result<Sync> {
+    sync_with_completion(ledger, remote, gate, || {})
+}
+
+/// Notify the caller when the sync outcome has been recorded, before any
+/// local Git maintenance. Only the whole-sync lock is held during maintenance.
+#[doc(hidden)]
+pub fn sync_with_completion(
+    ledger: &Path,
+    remote: &str,
+    gate: Arc<dyn Gate>,
+    completed: impl FnOnce(),
+) -> Result<Sync> {
     let _exclusive = state::SyncLock::take(ledger)?;
     let outcome = sync_inner(ledger, remote, &*gate);
-    state::clear_step(ledger);
     state::record_state(ledger, &outcome);
-    outcome
+    completed();
+    state::clear_step(ledger);
+    let mut report = outcome?;
+    if let Err(error) = compact(ledger) {
+        let detail = error.message.lines().next().unwrap_or_default();
+        report.compaction_warning = Some(format!("could not pack loose objects: {detail}"));
+    }
+    Ok(report)
+}
+
+fn compact(ledger: &Path) -> Result<()> {
+    if git::loose_kib(ledger)? >= LOOSE_LIMIT_KIB {
+        git::repack(ledger)?;
+    }
+    Ok(())
 }
 
 fn sync_inner(ledger: &Path, remote: &str, gate: &dyn Gate) -> Result<Sync> {
