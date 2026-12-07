@@ -157,6 +157,38 @@ pub fn sync_timeout() -> Option<u64> {
     }
 }
 
+/// End the git a sync still runs when it gives up at its deadline. Left alone,
+/// that git keeps running under init after the sync exits, and the next sync
+/// starts beside it. A sync gy starts leads its own process group
+/// (`process_group(0)` in this file), so the group is this process and the git
+/// below it. The signal ends this process too: record the give-up first. A
+/// sync that shares its caller's group signals nothing.
+#[cfg(unix)]
+pub fn stop_group() {
+    let me = std::process::id().to_string();
+    if !leads_group(&me) {
+        return;
+    }
+    let _ = Command::new("kill")
+        .args(["-s", "TERM", "--"])
+        .arg(format!("-{me}"))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+#[cfg(not(unix))]
+pub fn stop_group() {}
+
+#[cfg(unix)]
+fn leads_group(pid: &str) -> bool {
+    Command::new("ps")
+        .args(["-o", "pgid=", "-p", pid])
+        .stderr(Stdio::null())
+        .output()
+        .is_ok_and(|output| String::from_utf8_lossy(&output.stdout).trim() == pid)
+}
+
 fn sync_log(ledger: &Path) -> std::io::Result<std::fs::File> {
     std::fs::OpenOptions::new()
         .create(true)
