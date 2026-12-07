@@ -98,6 +98,7 @@ pub fn sync_command(cli: &Cli, root: &Path, ledger: &Path) -> Result<()> {
 
 /// Arm the child's deadline until the sync outcome is recorded. The timeout
 /// and completion acquire the same lock so packing cannot start after expiry.
+/// At expiry the git still running ends with the sync.
 fn watchdog(ledger: &Path, timeout: Option<u64>) -> impl FnOnce() {
     let done = Arc::new(Mutex::new(false));
     if let Some(seconds) = timeout {
@@ -108,6 +109,7 @@ fn watchdog(ledger: &Path, timeout: Option<u64>) -> impl FnOnce() {
             let done = done.lock().unwrap();
             if !*done {
                 gy_ledger::record_timeout_after(&ledger, seconds);
+                repo::stop_group();
                 std::process::exit(1);
             }
         });
